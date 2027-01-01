@@ -32,6 +32,8 @@ var _state: int = State.READY
 var _start_x: float = 0.0
 var _run_start_t_ms: int = 0
 var _game_over_t_ms: int = 0
+var _paused: bool = false
+var _pause_started_ms: int = 0
 
 var _distance_per_point: float = 4.0
 var _restart_cooldown_ms: int = 500
@@ -47,6 +49,8 @@ func _ready() -> void:
         _start_x = _target.position.x
     EventBus.subscribe(Events.INPUT_TAP, _on_input_tap)
     EventBus.subscribe(Events.RUN_FINISHED, _on_run_finished)
+    EventBus.subscribe(Events.RUN_PAUSED, _on_run_paused)
+    EventBus.subscribe(Events.RUN_RESUMED, _on_run_resumed)
     EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.subscribe(Events.REMOTE_CONFIG_ACTIVATED, _on_remote_config_activated)
     EventBus.subscribe(Events.POWERUP_ACTIVATED, _on_powerup_activated)
@@ -59,6 +63,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
     EventBus.unsubscribe(Events.INPUT_TAP, _on_input_tap)
     EventBus.unsubscribe(Events.RUN_FINISHED, _on_run_finished)
+    EventBus.unsubscribe(Events.RUN_PAUSED, _on_run_paused)
+    EventBus.unsubscribe(Events.RUN_RESUMED, _on_run_resumed)
     EventBus.unsubscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.unsubscribe(Events.REMOTE_CONFIG_ACTIVATED, _on_remote_config_activated)
     EventBus.unsubscribe(Events.POWERUP_ACTIVATED, _on_powerup_activated)
@@ -88,7 +94,8 @@ func level_progress() -> float:
 func elapsed_s() -> float:
     if _run_start_t_ms <= 0:
         return 0.0
-    return maxf(0.0, float(Time.get_ticks_msec() - _run_start_t_ms) / 1000.0)
+    var reference_ms: int = _pause_started_ms if _paused else Time.get_ticks_msec()
+    return maxf(0.0, float(reference_ms - _run_start_t_ms) / 1000.0)
 
 
 func current_distance() -> float:
@@ -114,6 +121,8 @@ func _begin_running() -> void:
         return
     _state = State.RUNNING
     _run_start_t_ms = Time.get_ticks_msec()
+    _paused = false
+    _pause_started_ms = 0
     _score_bonus = 0
     _double_score_active = false
     _double_score_start_distance = _current_distance()
@@ -128,10 +137,28 @@ func _auto_start_if_ready() -> void:
         _begin_running()
 
 
+func _on_run_paused(_payload: Dictionary) -> void:
+    if _state != State.RUNNING or _paused:
+        return
+    _paused = true
+    _pause_started_ms = Time.get_ticks_msec()
+
+
+func _on_run_resumed(_payload: Dictionary) -> void:
+    if not _paused:
+        return
+    var paused_duration_ms: int = maxi(0, Time.get_ticks_msec() - _pause_started_ms)
+    _run_start_t_ms += paused_duration_ms
+    _paused = false
+    _pause_started_ms = 0
+
+
 func _on_run_finished(payload: Dictionary) -> void:
     if _state != State.RUNNING:
         return
     _state = State.GAME_OVER
+    _paused = false
+    _pause_started_ms = 0
     _game_over_t_ms = Time.get_ticks_msec()
     var distance: float = _current_distance()
     _bank_double_score_bonus()
@@ -145,6 +172,8 @@ func _on_level_completed(payload: Dictionary) -> void:
     if _state != State.RUNNING:
         return
     _state = State.LEVEL_COMPLETE
+    _paused = false
+    _pause_started_ms = 0
     _bank_double_score_bonus()
     Engine.time_scale = 1.0
     print("Run", "state=LEVEL_COMPLETE level=%s score=%d elapsed=%.2fs" % [

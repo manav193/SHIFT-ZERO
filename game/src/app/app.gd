@@ -45,8 +45,11 @@ const _NoopInputRecorder             := preload("res://src/systems/input/noop_in
 
 const _GameplayConfig                := preload("res://src/gameplay/gameplay_config.gd")
 
+var _app_paused: bool = false
+
 
 func _ready() -> void:
+    process_mode = Node.PROCESS_MODE_ALWAYS
     print("App", "booting %s" % Config.version_string())
     _register_services()
     _apply_settings()
@@ -56,6 +59,25 @@ func _ready() -> void:
     ServiceLocator.seal()
     EventBus.emit(Events.APP_BOOTED, {"version": Config.version_string()})
     print("App", "boot complete")
+
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+        if _app_paused:
+            return
+        _app_paused = true
+        EventBus.emit(Events.APP_PAUSED, {
+            "reason": "background" if what == NOTIFICATION_APPLICATION_PAUSED else "focus_out",
+            "t_ms": Time.get_ticks_msec(),
+        })
+    elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+        if not _app_paused:
+            return
+        _app_paused = false
+        EventBus.emit(Events.APP_RESUMED, {
+            "reason": "foreground" if what == NOTIFICATION_APPLICATION_RESUMED else "focus_in",
+            "t_ms": Time.get_ticks_msec(),
+        })
 
 
 func _register_services() -> void:

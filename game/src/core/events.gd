@@ -13,6 +13,7 @@ const APP_RESUMED           := "app/resumed"
 const INPUT_TAP             := "input/tap"
 const INPUT_HOLD_BEGIN      := "input/hold_begin"
 const INPUT_HOLD_END        := "input/hold_end"
+const INPUT_PAUSE           := "input/pause"
 
 # ---------- Run lifecycle ----------
 const RUN_STARTED           := "run/started"
