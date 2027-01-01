@@ -16,6 +16,7 @@ const _KEY_PREFIX := "gameplay."
 const _HARDCODED_FALLBACK := {
     "player_base_speed":               420.0,
     "gravity_magnitude":               1600.0,
+    "gravity_shift_flip_impulse":       460.0,
     "hold_lift_force":                 2450.0,
     "hold_lift_max_velocity":          1250.0,
     "hold_air_drag":                      0.08,

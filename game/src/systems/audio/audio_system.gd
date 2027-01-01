@@ -37,6 +37,7 @@ func _ready() -> void:
     EventBus.subscribe(Events.BOSS_WARNING, _on_boss_warning)
     EventBus.subscribe(Events.BOSS_STARTED, _on_boss_started)
     EventBus.subscribe(Events.BOSS_DEFEATED, _on_boss_defeated)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     print("Audio", "audio system ready (%d cues, pool=%d)" % [_streams.size(), _POOL_SIZE])
 
 
@@ -103,6 +104,10 @@ func _on_boss_started(_payload: Dictionary) -> void:
 
 func _on_boss_defeated(_payload: Dictionary) -> void:
     play("boss_win", -4.0)
+
+
+func _on_level_completed(_payload: Dictionary) -> void:
+    play("boss_win", -2.0)
 
 
 func _create_pool() -> void:

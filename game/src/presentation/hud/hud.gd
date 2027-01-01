@@ -20,9 +20,11 @@ const ProgressionRules := preload("res://src/core/progression_rules.gd")
 const ProgressionContent := preload("res://src/core/progression_content.gd")
 const ThemeCatalog := preload("res://src/core/theme_catalog.gd")
 const RewardEconomy := preload("res://src/core/reward_economy.gd")
+const LevelCatalog := preload("res://src/core/level_catalog.gd")
 const PremiumUI := preload("res://src/presentation/ui/premium_ui.gd")
 const _MAIN_MENU_PATH := "res://src/presentation/scenes/main_menu.tscn"
 const _CHESTS_PATH := "res://src/presentation/scenes/chests.tscn"
+const _GAME_WORLD_PATH := "res://src/gameplay/game_world/game_world.tscn"
 
 @export var run_director: NodePath
 @export var modifier_manager: NodePath
@@ -81,6 +83,11 @@ var _coin_reward_mult: int = 1
 var _xp_reward_mult: int = 1
 var _go_home_btn: Button
 var _go_rewards_btn: Button
+var _level_progress_bar: ProgressBar
+var _level_hint_label: Label
+var _level_complete_modal: Control
+var _active_shift_id: String = ""
+var _active_shift_expires_ms: int = 0
 
 
 func _ready() -> void:
@@ -119,6 +126,7 @@ func _ready() -> void:
     EventBus.subscribe(Events.BOSS_PROGRESS, _on_boss_progress)
     EventBus.subscribe(Events.BOSS_DEFEATED, _on_boss_defeated)
     EventBus.subscribe(Events.BOSS_FAILED, _on_boss_failed)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     _load_saved_progress()
     _best_label.text = "BEST %d" % _best_score
     _score_label.text = "0 m"
@@ -127,6 +135,7 @@ func _ready() -> void:
     _player_level_label.text = "LV %d  %s" % [_player_level, ProgressionRules.prestige_rank_for_level(_player_level).to_upper()]
     _update_run_level(0)
     _make_flash()
+    _setup_level_hud()
     _apply_responsive_layout()
 
 
@@ -152,17 +161,26 @@ func _exit_tree() -> void:
     EventBus.unsubscribe(Events.BOSS_PROGRESS, _on_boss_progress)
     EventBus.unsubscribe(Events.BOSS_DEFEATED, _on_boss_defeated)
     EventBus.unsubscribe(Events.BOSS_FAILED, _on_boss_failed)
+    EventBus.unsubscribe(Events.LEVEL_COMPLETED, _on_level_completed)
 
 
 func _process(delta: float) -> void:
     if _director == null or _go_modal.visible or _pause_modal.visible:
+        return
+    if _level_complete_modal != null and _level_complete_modal.visible:
         return
     _target_score = _director.current_score()
     _display_score = lerpf(_display_score, float(_target_score), 1.0 - exp(-10.0 * delta))
     if abs(_display_score - float(_target_score)) < 0.05:
         _display_score = float(_target_score)
     var distance_m := int(_director.current_distance() / 100.0)
-    _score_label.text = "%d m" % distance_m
+    if _director.has_method("is_level_mode") and _director.is_level_mode():
+        var pct := int(round(_director.level_progress() * 100.0))
+        _score_label.text = "%d%%" % pct
+        if _level_progress_bar != null:
+            _level_progress_bar.value = float(pct)
+    else:
+        _score_label.text = "%d m" % distance_m
     _distance_label.text = ""
     _update_run_level(distance_m)
     _update_powerup_badge()
@@ -170,6 +188,9 @@ func _process(delta: float) -> void:
         var id: String = _mod_mgr.active_id()
         if id != "" and _modifier_badge.visible:
             _modifier_time.text = "%.1fs" % _mod_mgr.active_remaining_s()
+    elif _active_shift_id != "" and _modifier_badge.visible:
+        var rem := maxf(0.0, float(_active_shift_expires_ms - Time.get_ticks_msec()) / 1000.0)
+        _modifier_time.text = "%.1fs" % rem
 
 
 func _on_pause_pressed() -> void:
@@ -244,12 +265,17 @@ func _on_run_finished(_payload: Dictionary) -> void:
 
 func _on_modifier_activated(payload: Dictionary) -> void:
     var name: String = str(payload.get("display_name", "MOD"))
+    var dur := float(payload.get("duration_s", 0.0))
+    _active_shift_id = str(payload.get("id", ""))
+    _active_shift_expires_ms = Time.get_ticks_msec() + int(dur * 1000.0)
     _modifier_label.text = name
-    _modifier_time.text = "%.1fs" % float(payload.get("duration_s", 0.0))
+    _modifier_time.text = "%.1fs" % dur
     _modifier_badge.visible = true
 
 
 func _on_modifier_expired(_payload: Dictionary) -> void:
+    _active_shift_id = ""
+    _active_shift_expires_ms = 0
     _modifier_badge.visible = false
 
 
@@ -702,3 +728,111 @@ func _load_run_boosters() -> void:
     var active: Array = progression.get("active_run_boosters", [])
     _coin_reward_mult = 2 if active.has("coin_booster") else 1
     _xp_reward_mult = 2 if active.has("xp_booster") else 1
+
+
+func _setup_level_hud() -> void:
+    if _director == null or not _director.has_method("is_level_mode") or not _director.is_level_mode():
+        return
+    _level_progress_bar = ProgressBar.new()
+    _level_progress_bar.anchor_left = 0.25
+    _level_progress_bar.anchor_right = 0.75
+    _level_progress_bar.offset_top = 114.0
+    _level_progress_bar.offset_bottom = 132.0
+    _level_progress_bar.max_value = 100.0
+    _level_progress_bar.value = 0.0
+    _level_progress_bar.show_percentage = false
+    PremiumUI.style_progress(_level_progress_bar)
+    _top.add_child(_level_progress_bar)
+
+    _level_hint_label = PremiumUI.label("TAP / SPACE TO SHIFT GRAVITY", 28, PremiumUI.CYAN)
+    _level_hint_label.anchor_left = 0.1
+    _level_hint_label.anchor_right = 0.9
+    _level_hint_label.anchor_top = 0.78
+    _level_hint_label.anchor_bottom = 0.85
+    add_child(_level_hint_label)
+    var tween := create_tween()
+    tween.tween_interval(3.0)
+    tween.tween_property(_level_hint_label, "modulate:a", 0.0, 0.5)
+    tween.tween_callback(func() -> void:
+        if is_instance_valid(_level_hint_label):
+            _level_hint_label.visible = false)
+
+
+func _on_level_completed(payload: Dictionary) -> void:
+    _flash_screen(Color(0.27, 1.0, 0.42, 0.45), 0.22)
+    _modifier_badge.visible = false
+    var level_id := str(payload.get("level_id", LevelCatalog.LEVEL_01))
+    var info := LevelCatalog.by_id(level_id)
+    var total_coins := int(info.get("total_coins", 30))
+    var par_time_s := float(info.get("par_time_s", 42.0))
+    var elapsed_s: float = 0.0 if _director == null else float(_director.elapsed_s())
+    var score: int = 0 if _director == null else int(_director.current_score())
+    var stars := LevelCatalog.evaluate_stars(_run_coins, total_coins, elapsed_s, par_time_s)
+    var rewards := LevelCatalog.compute_rewards(level_id, stars)
+    var bonus_coins := int(rewards.get("coins", 50))
+    var bonus_xp := int(rewards.get("xp", 100))
+    _persist_run_coins()
+    _persist_run_xp(bonus_xp)
+    var save: Object = ServiceLocator.get_service("ISaveService")
+    if save != null:
+        save.mutate(func(state: Dictionary) -> Dictionary:
+            var progression: Dictionary = ProgressionContent.ensure_progression(state.get("progression", {}))
+            progression = LevelCatalog.apply_level_completion(progression, level_id, stars, elapsed_s, score, bonus_coins)
+            state["progression"] = progression
+            return state)
+    _show_level_complete_modal(info, stars, elapsed_s, _run_coins + bonus_coins, bonus_xp)
+
+
+func _show_level_complete_modal(info: Dictionary, stars: int, elapsed_s: float, coins_earned: int, xp_earned: int) -> void:
+    if _level_complete_modal != null and is_instance_valid(_level_complete_modal):
+        _level_complete_modal.queue_free()
+    _level_complete_modal = Control.new()
+    _level_complete_modal.name = "LevelCompleteModal"
+    _level_complete_modal.process_mode = Node.PROCESS_MODE_ALWAYS
+    _level_complete_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+    add_child(_level_complete_modal)
+
+    var dim := ColorRect.new()
+    dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+    dim.color = Color(0.0, 0.0, 0.0, 0.68)
+    _level_complete_modal.add_child(dim)
+
+    var panel := PanelContainer.new()
+    panel.anchor_left = 0.5
+    panel.anchor_top = 0.5
+    panel.anchor_right = 0.5
+    panel.anchor_bottom = 0.5
+    _layout_modal(panel, Vector2(740, 860))
+    PremiumUI.style_panel(panel, PremiumUI.GREEN)
+    _level_complete_modal.add_child(panel)
+
+    var v := VBoxContainer.new()
+    v.alignment = BoxContainer.ALIGNMENT_CENTER
+    v.add_theme_constant_override("separation", 20)
+    panel.add_child(v)
+
+    v.add_child(PremiumUI.label("SECTOR CLEAR", 60, PremiumUI.GREEN))
+    v.add_child(PremiumUI.label(str(info.get("name", "SECTOR 01")).to_upper(), 24, Color(0.75, 0.88, 1.0, 1.0)))
+    var star_text := ""
+    for i in 3:
+        star_text += "★ " if i < stars else "☆ "
+    v.add_child(PremiumUI.label(star_text.strip_edges(), 56, PremiumUI.GOLD))
+    v.add_child(PremiumUI.label("TIME  %.1fs" % elapsed_s, 32, Color.WHITE))
+    v.add_child(PremiumUI.label("COINS  +%d" % coins_earned, 32, PremiumUI.GOLD))
+    v.add_child(PremiumUI.label("XP  +%d" % xp_earned, 32, PremiumUI.CYAN))
+
+    var replay_btn := PremiumUI.button("PLAY AGAIN", "", PremiumUI.GREEN, _on_restart_pressed)
+    var endless_btn := PremiumUI.button("ENDLESS RUN", "", PremiumUI.CYAN, _on_endless_pressed)
+    var home_btn := PremiumUI.button("HOME", "", PremiumUI.PINK, _on_home_pressed)
+    v.add_child(replay_btn)
+    v.add_child(endless_btn)
+    v.add_child(home_btn)
+    _animate_modal(panel)
+
+
+func _on_endless_pressed() -> void:
+    get_tree().paused = false
+    Engine.time_scale = 1.0
+    var result: Result = SceneRouter.push(_GAME_WORLD_PATH)
+    if not result.ok:
+        push_error("HUD", "endless failed: %s" % result.error)

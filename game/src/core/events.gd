@@ -21,6 +21,7 @@ const RUN_CONTINUE_GRANTED  := "run/continue_granted"
 const RUN_PAUSED            := "run/paused"
 const RUN_RESUMED           := "run/resumed"
 const RUN_LEVEL_CHANGED     := "run/level_changed"
+const LEVEL_COMPLETED       := "run/level_completed"
 const OBSTACLE_AVOIDED      := "run/obstacle_avoided"
 
 # ---------- Boss events ----------
@@ -87,3 +88,4 @@ class AnalyticsEvents:
     const SETTINGS_CHANGED    := "settings_changed"
     const DAILY_STARTED       := "daily_started"
     const DAILY_COMPLETED     := "daily_completed"
+    const LEVEL_COMPLETED     := "level_completed"

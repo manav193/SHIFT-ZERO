@@ -19,15 +19,18 @@ extends Node
 const GameplayConfig := preload("res://src/gameplay/gameplay_config.gd")
 const Events := preload("res://src/core/events.gd")
 
-enum State { READY, RUNNING, GAME_OVER }
+enum State { READY, RUNNING, GAME_OVER, LEVEL_COMPLETE }
 
 ## Node whose X-position measures distance. Usually the Player.
 @export var target: NodePath
 @export var auto_start_on_ready: bool = true
+@export var level_id: String = ""
+@export var goal_x: float = 0.0
 
 var _target: Node2D
 var _state: int = State.READY
 var _start_x: float = 0.0
+var _run_start_t_ms: int = 0
 var _game_over_t_ms: int = 0
 
 var _distance_per_point: float = 4.0
@@ -44,6 +47,7 @@ func _ready() -> void:
         _start_x = _target.position.x
     EventBus.subscribe(Events.INPUT_TAP, _on_input_tap)
     EventBus.subscribe(Events.RUN_FINISHED, _on_run_finished)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.subscribe(Events.REMOTE_CONFIG_ACTIVATED, _on_remote_config_activated)
     EventBus.subscribe(Events.POWERUP_ACTIVATED, _on_powerup_activated)
     EventBus.subscribe(Events.POWERUP_EXPIRED, _on_powerup_expired)
@@ -55,6 +59,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
     EventBus.unsubscribe(Events.INPUT_TAP, _on_input_tap)
     EventBus.unsubscribe(Events.RUN_FINISHED, _on_run_finished)
+    EventBus.unsubscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.unsubscribe(Events.REMOTE_CONFIG_ACTIVATED, _on_remote_config_activated)
     EventBus.unsubscribe(Events.POWERUP_ACTIVATED, _on_powerup_activated)
     EventBus.unsubscribe(Events.POWERUP_EXPIRED, _on_powerup_expired)
@@ -67,6 +72,23 @@ func state() -> int:
 
 func is_running() -> bool:
     return _state == State.RUNNING
+
+
+func is_level_mode() -> bool:
+    return level_id != "" and goal_x > _start_x
+
+
+func level_progress() -> float:
+    if not is_level_mode():
+        return 0.0
+    var span := maxf(1.0, goal_x - _start_x)
+    return clampf(_current_distance() / span, 0.0, 1.0)
+
+
+func elapsed_s() -> float:
+    if _run_start_t_ms <= 0:
+        return 0.0
+    return maxf(0.0, float(Time.get_ticks_msec() - _run_start_t_ms) / 1000.0)
 
 
 func current_distance() -> float:
@@ -91,13 +113,14 @@ func _begin_running() -> void:
     if _state == State.RUNNING:
         return
     _state = State.RUNNING
+    _run_start_t_ms = Time.get_ticks_msec()
     _score_bonus = 0
     _double_score_active = false
     _double_score_start_distance = _current_distance()
     print("Run", "state=RUNNING")
     # Deferred so RUN_STARTED subscribers activate AFTER the current
     # INPUT_TAP iteration completes.
-    EventBus.call_deferred("emit", Events.RUN_STARTED, {"t_ms": Time.get_ticks_msec()})
+    EventBus.call_deferred("emit", Events.RUN_STARTED, {"t_ms": _run_start_t_ms, "level_id": level_id})
 
 
 func _auto_start_if_ready() -> void:
@@ -115,6 +138,17 @@ func _on_run_finished(payload: Dictionary) -> void:
     var score: int = current_score()
     print("Run", "state=GAME_OVER distance=%.0f score=%d cause=%s" % [
         distance, score, str(payload.get("cause", "?")),
+    ])
+
+
+func _on_level_completed(payload: Dictionary) -> void:
+    if _state != State.RUNNING:
+        return
+    _state = State.LEVEL_COMPLETE
+    _bank_double_score_bonus()
+    Engine.time_scale = 1.0
+    print("Run", "state=LEVEL_COMPLETE level=%s score=%d elapsed=%.2fs" % [
+        str(payload.get("level_id", level_id)), current_score(), elapsed_s(),
     ])
 
 

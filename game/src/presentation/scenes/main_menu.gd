@@ -8,8 +8,10 @@ const ProgressionContent := preload("res://src/core/progression_content.gd")
 const SkinCatalog := preload("res://src/core/skin_catalog.gd")
 const ThemeCatalog := preload("res://src/core/theme_catalog.gd")
 const RewardEconomy := preload("res://src/core/reward_economy.gd")
+const LevelCatalog := preload("res://src/core/level_catalog.gd")
 const PremiumUI := preload("res://src/presentation/ui/premium_ui.gd")
 
+const _LEVEL_01_PATH := "res://src/gameplay/levels/level_01.tscn"
 const _GAME_WORLD_PATH := "res://src/gameplay/game_world/game_world.tscn"
 const _SETTINGS_PATH := "res://src/presentation/scenes/settings.tscn"
 const _SHOP_PATH := "res://src/presentation/scenes/shop.tscn"
@@ -258,8 +260,19 @@ func _start_cluster() -> VBoxContainer:
     box.name = "StartCluster"
     box.add_theme_constant_override("separation", 12)
     box.alignment = BoxContainer.ALIGNMENT_CENTER
-    var start := PremiumUI.start_button(_on_play_pressed)
-    box.add_child(start)
+    var rec := LevelCatalog.get_level_record(_progression, LevelCatalog.LEVEL_01)
+    var stars := int(rec.get("best_stars", 0))
+    var sub := "SECTOR 01 · %d/3 ★" % stars if bool(rec.get("completed", false)) else "SECTOR 01 · GRAVITY SHIFT"
+    var level_btn := PremiumUI.button("PLAY LEVEL 1", sub, PremiumUI.GOLD, _on_level_01_pressed)
+    level_btn.custom_minimum_size = Vector2(0, 120)
+    level_btn.add_theme_font_size_override("font_size", 40)
+    _wire_button(level_btn)
+    box.add_child(level_btn)
+    var endless_btn := PremiumUI.button("ENDLESS RUN", "", PremiumUI.CYAN, _on_play_pressed)
+    endless_btn.custom_minimum_size = Vector2(0, 74)
+    endless_btn.add_theme_font_size_override("font_size", 26)
+    _wire_button(endless_btn)
+    box.add_child(endless_btn)
     box.add_child(_control_hint())
     return box
 
@@ -435,6 +448,10 @@ func _push(path: String, label: String) -> void:
     var result: Result = SceneRouter.push(path)
     if not result.ok:
         push_error("MainMenu", "%s failed: %s" % [label, result.error])
+
+
+func _on_level_01_pressed() -> void:
+    _push(_LEVEL_01_PATH, "level_01")
 
 
 func _on_play_pressed() -> void:

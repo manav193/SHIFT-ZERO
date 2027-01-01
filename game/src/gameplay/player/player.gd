@@ -21,6 +21,7 @@ const SkinCatalog := preload("res://src/core/skin_catalog.gd")
 const RewardEconomy := preload("res://src/core/reward_economy.gd")
 
 @export var difficulty: NodePath
+@export_enum("hold_lift", "gravity_shift") var control_mode: String = "hold_lift"
 
 @onready var _model: SkinModel = $SkinModel
 @onready var _trail: Line2D = $Trail
@@ -38,6 +39,7 @@ var _last_flip_ms: int = -100000
 
 # Cached tunables, refreshed on _ready and whenever Remote Config activates.
 var _gravity_magnitude: float = 1600.0
+var _gravity_shift_impulse: float = 460.0
 var _lift_force: float = 2450.0
 var _lift_max_velocity: float = 1250.0
 var _air_drag: float = 0.08
@@ -72,11 +74,13 @@ func _ready() -> void:
     _apply_skin()
     _configure_lift_particles()
     add_to_group("player")
+    EventBus.subscribe(Events.INPUT_TAP, _on_input_tap)
     EventBus.subscribe(Events.INPUT_HOLD_BEGIN, _on_input_hold_begin)
     EventBus.subscribe(Events.INPUT_HOLD_END, _on_input_hold_end)
     EventBus.subscribe(Events.REMOTE_CONFIG_ACTIVATED, _on_remote_config_activated)
     EventBus.subscribe(Events.RUN_STARTED, _on_run_started)
     EventBus.subscribe(Events.RUN_FINISHED, _on_run_finished)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.subscribe(Events.MODIFIER_ACTIVATED, _on_modifier_activated)
     EventBus.subscribe(Events.MODIFIER_EXPIRED, _on_modifier_expired)
     EventBus.subscribe(Events.BOSS_GRAVITY_PULSE, _on_boss_gravity_pulse)
@@ -86,11 +90,13 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+    EventBus.unsubscribe(Events.INPUT_TAP, _on_input_tap)
     EventBus.unsubscribe(Events.INPUT_HOLD_BEGIN, _on_input_hold_begin)
     EventBus.unsubscribe(Events.INPUT_HOLD_END, _on_input_hold_end)
     EventBus.unsubscribe(Events.REMOTE_CONFIG_ACTIVATED, _on_remote_config_activated)
     EventBus.unsubscribe(Events.RUN_STARTED, _on_run_started)
     EventBus.unsubscribe(Events.RUN_FINISHED, _on_run_finished)
+    EventBus.unsubscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.unsubscribe(Events.MODIFIER_ACTIVATED, _on_modifier_activated)
     EventBus.unsubscribe(Events.MODIFIER_EXPIRED, _on_modifier_expired)
     EventBus.unsubscribe(Events.BOSS_GRAVITY_PULSE, _on_boss_gravity_pulse)
@@ -105,11 +111,15 @@ func _physics_process(delta: float) -> void:
     _update_trail()
     _update_boss_gravity_expiry()
     var gravity_force := _gravity_magnitude * _gravity_mult * _boss_gravity_mult
-    velocity.y += gravity_force * delta
-    if _holding_lift:
-        velocity.y -= _lift_force * _gravity_mult * delta
-    velocity.y = lerpf(velocity.y, 0.0, _air_drag * delta)
-    velocity.y = clampf(velocity.y, -_lift_max_velocity, _terminal_velocity)
+    if control_mode == "gravity_shift":
+        velocity.y += float(_gravity_dir) * gravity_force * delta
+        velocity.y = clampf(velocity.y, -_terminal_velocity, _terminal_velocity)
+    else:
+        velocity.y += gravity_force * delta
+        if _holding_lift:
+            velocity.y -= _lift_force * _gravity_mult * delta
+        velocity.y = lerpf(velocity.y, 0.0, _air_drag * delta)
+        velocity.y = clampf(velocity.y, -_lift_max_velocity, _terminal_velocity)
     velocity.x = _run_speed * speed_multiplier()
     move_and_slide()
     _detect_landing()
@@ -121,11 +131,15 @@ func gravity_direction() -> int:
 
 
 func set_gravity_direction(dir: int) -> void:
-    var normalized := 1
-    if normalized == _gravity_dir and dir >= 0:
+    var normalized := -1 if dir < 0 else 1
+    if normalized == _gravity_dir:
         return
     _gravity_dir = normalized
-    velocity.y = minf(velocity.y, 0.0)
+    velocity.y = float(_gravity_dir) * _gravity_shift_impulse if control_mode == "gravity_shift" else minf(velocity.y, 0.0)
+    if _model != null:
+        _model.scale.y = absf(_model.scale.y) * float(_gravity_dir)
+    if _lift_particles != null:
+        _lift_particles.direction = Vector2(0.0, -float(_gravity_dir))
     EventBus.emit(Events.PLAYER_GRAVITY_FLIPPED, {
         "dir": _gravity_dir,
         "position": position,
@@ -133,7 +147,6 @@ func set_gravity_direction(dir: int) -> void:
         "t_ms": Time.get_ticks_msec(),
     })
     _play_flip_juice()
-    print("Player", "lift pulse")
 
 
 func speed_multiplier() -> float:
@@ -198,8 +211,18 @@ func _detect_landing() -> void:
     _was_on_surface = on_surface
 
 
+func _on_input_tap(_payload: Dictionary) -> void:
+    if not _active or control_mode != "gravity_shift":
+        return
+    var now := Time.get_ticks_msec()
+    if now - _last_flip_ms < _flip_cooldown_ms:
+        return
+    _last_flip_ms = now
+    set_gravity_direction(-_gravity_dir)
+
+
 func _on_input_hold_begin(_payload: Dictionary) -> void:
-    if not _active:
+    if not _active or control_mode != "hold_lift":
         return
     var now := Time.get_ticks_msec()
     if now - _last_flip_ms < _flip_cooldown_ms:
@@ -227,6 +250,7 @@ func _on_remote_config_activated(_payload: Dictionary) -> void:
 
 func _on_run_started(_payload: Dictionary) -> void:
     _active = true
+    _gravity_dir = 1
     _gravity_mult = 1.0
     _boss_gravity_mult = 1.0
     _boss_gravity_until_ms = 0
@@ -237,6 +261,8 @@ func _on_run_started(_payload: Dictionary) -> void:
     _magnet_announced_expired = true
     _double_score_announced_expired = true
     _holding_lift = false
+    if _model != null:
+        _model.scale.y = absf(_model.scale.y)
     _trail.clear_points()
     _consume_pre_run_boosters()
     print("Player", "activated")
@@ -249,6 +275,15 @@ func _on_run_finished(payload: Dictionary) -> void:
     _holding_lift = false
     velocity = Vector2.ZERO
     print("Player", "run ended: %s" % payload)
+
+
+func _on_level_completed(payload: Dictionary) -> void:
+    if not _active:
+        return
+    _active = false
+    _holding_lift = false
+    velocity = Vector2.ZERO
+    print("Player", "level completed: %s" % payload)
 
 
 func _on_modifier_activated(payload: Dictionary) -> void:
@@ -283,6 +318,7 @@ func _update_boss_gravity_expiry() -> void:
 
 func _reload_tunables() -> void:
     _gravity_magnitude = GameplayConfig.get_float("gravity_magnitude")
+    _gravity_shift_impulse = GameplayConfig.get_float("gravity_shift_flip_impulse")
     _lift_force = GameplayConfig.get_float("hold_lift_force")
     _lift_max_velocity = GameplayConfig.get_float("hold_lift_max_velocity")
     _air_drag = GameplayConfig.get_float("hold_air_drag")
