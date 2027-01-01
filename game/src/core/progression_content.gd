@@ -71,6 +71,8 @@ static func ensure_progression(progression: Dictionary) -> Dictionary:
         progression["unlocked_cosmetics"] = []
     if not progression.has("equipped_cosmetics"):
         progression["equipped_cosmetics"] = {}
+    if not progression.has("levels"):
+        progression["levels"] = {}
     progression = unlock_level_cosmetics(progression)
     progression = BossCatalog.ensure_progression(progression)
     progression = RewardEconomy.ensure_progression(progression)

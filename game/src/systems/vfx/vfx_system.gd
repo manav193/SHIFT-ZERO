@@ -26,6 +26,7 @@ func _ready() -> void:
     EventBus.subscribe(Events.WORLD_THEME_CHANGED, _on_world_theme_changed)
     EventBus.subscribe(Events.BOSS_STARTED, _on_boss_started)
     EventBus.subscribe(Events.BOSS_DEFEATED, _on_boss_defeated)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.subscribe(Events.APP_BOOTED, _on_app_booted)
     EventBus.subscribe(Events.SETTINGS_CHANGED, _on_settings_changed)
     print("VFX", "vfx system ready")
@@ -98,6 +99,12 @@ func _on_boss_defeated(payload: Dictionary) -> void:
     var pos: Variant = _find_player_position()
     if pos is Vector2:
         _burst(pos, payload.get("color", Color(1.0, 0.933, 0.0, 1.0)), 80, 620.0, 0.85)
+
+
+func _on_level_completed(payload: Dictionary) -> void:
+    var pos: Variant = payload.get("position", _find_player_position())
+    if pos is Vector2:
+        _burst(pos, Color(0.27, 1.0, 0.42, 1.0), 85, 680.0, 0.9)
 
 
 func _burst(pos: Vector2, color: Color, amount: int, speed: float, lifetime: float) -> void:

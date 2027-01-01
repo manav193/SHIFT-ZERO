@@ -1,0 +1,67 @@
+[gd_scene load_steps=11 format=3 uid="uid://c8szl1level0100"]
+
+[ext_resource type="PackedScene" path="res://src/gameplay/player/player.tscn" id="1_player_scene"]
+[ext_resource type="Script" path="res://src/gameplay/world/world_streamer.gd" id="2_streamer_script"]
+[ext_resource type="Script" path="res://src/systems/camera/camera_director.gd" id="3_camera_script"]
+[ext_resource type="Script" path="res://src/gameplay/run/run_director.gd" id="4_run_director_script"]
+[ext_resource type="PackedScene" path="res://src/presentation/hud/hud.tscn" id="5_hud_scene"]
+[ext_resource type="Script" path="res://src/gameplay/world/parallax_background.gd" id="6_parallax_script"]
+[ext_resource type="Script" path="res://src/gameplay/world/world_theme_controller.gd" id="7_theme_script"]
+[ext_resource type="Script" path="res://src/gameplay/world/premium_world_fx.gd" id="8_premium_fx_script"]
+[ext_resource type="Script" path="res://src/gameplay/levels/level_loader.gd" id="9_level_loader_script"]
+
+[node name="Level01" type="Node2D"]
+
+[node name="BgLayer" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Background" type="ColorRect" parent="BgLayer"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.043, 0.051, 0.102, 1)
+
+[node name="Player" parent="." instance=ExtResource("1_player_scene")]
+position = Vector2(540, 1200)
+control_mode = "gravity_shift"
+
+[node name="ParallaxBackground" type="Node2D" parent="."]
+script = ExtResource("6_parallax_script")
+target = NodePath("../Player")
+
+[node name="WorldThemeController" type="Node2D" parent="."]
+script = ExtResource("7_theme_script")
+target = NodePath("../Player")
+background = NodePath("../BgLayer/Background")
+
+[node name="PremiumWorldFx" type="Node2D" parent="."]
+script = ExtResource("8_premium_fx_script")
+
+[node name="WorldStreamer" type="Node2D" parent="."]
+script = ExtResource("2_streamer_script")
+target = NodePath("../Player")
+
+[node name="LevelLoader" type="Node2D" parent="."]
+script = ExtResource("9_level_loader_script")
+level_data_path = "res://data/levels/level_01.json"
+
+[node name="RunDirector" type="Node" parent="."]
+script = ExtResource("4_run_director_script")
+target = NodePath("../Player")
+level_id = "level_01"
+goal_x = 13340.0
+
+[node name="VfxRoot" type="Node2D" parent="."]
+
+[node name="Camera" type="Camera2D" parent="."]
+script = ExtResource("3_camera_script")
+current = true
+position = Vector2(540, 1200)
+follow_target = NodePath("../Player")
+follow_x = true
+follow_y = false
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="HUD" parent="HudLayer" instance=ExtResource("5_hud_scene")]
+run_director = NodePath("../../RunDirector")

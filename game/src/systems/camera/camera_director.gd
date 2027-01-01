@@ -48,6 +48,7 @@ func _ready() -> void:
     EventBus.subscribe(Events.BOSS_WARNING, _on_boss_warning)
     EventBus.subscribe(Events.BOSS_STARTED, _on_boss_started)
     EventBus.subscribe(Events.BOSS_DEFEATED, _on_boss_defeated)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.subscribe(Events.SETTINGS_CHANGED, _on_settings_changed)
     # We do smoothing ourselves so shake can offset the rendered position
     # without being smoothed away.
@@ -69,6 +70,7 @@ func _exit_tree() -> void:
     EventBus.unsubscribe(Events.BOSS_WARNING, _on_boss_warning)
     EventBus.unsubscribe(Events.BOSS_STARTED, _on_boss_started)
     EventBus.unsubscribe(Events.BOSS_DEFEATED, _on_boss_defeated)
+    EventBus.unsubscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.unsubscribe(Events.SETTINGS_CHANGED, _on_settings_changed)
 
 
@@ -132,6 +134,11 @@ func _on_boss_started(_p: Dictionary) -> void:
 func _on_boss_defeated(_p: Dictionary) -> void:
     _boss_zoom_bias = 0.0
     shake(0.35)
+
+
+func _on_level_completed(_p: Dictionary) -> void:
+    _boss_zoom_bias = 0.0
+    shake(0.32)
 
 
 func _resolve_target() -> void:

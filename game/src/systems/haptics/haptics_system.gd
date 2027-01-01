@@ -24,6 +24,7 @@ func _ready() -> void:
     EventBus.subscribe(Events.PLAYER_LANDED, _on_landed)
     EventBus.subscribe(Events.RUN_FINISHED, _on_death)
     EventBus.subscribe(Events.MODIFIER_ACTIVATED, _on_modifier)
+    EventBus.subscribe(Events.LEVEL_COMPLETED, _on_level_completed)
     EventBus.subscribe(Events.A11Y_HAPTICS_CHANGED, _on_a11y_haptics_changed)
     EventBus.subscribe(Events.APP_BOOTED, _on_app_booted)
     print("Haptics", "haptics system ready")
@@ -84,4 +85,8 @@ func _on_death(_p: Dictionary) -> void:
 
 
 func _on_modifier(_p: Dictionary) -> void:
+    _vibrate(_MOD_MS)
+
+
+func _on_level_completed(_p: Dictionary) -> void:
     _vibrate(_MOD_MS)

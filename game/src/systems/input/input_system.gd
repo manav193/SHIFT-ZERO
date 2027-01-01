@@ -115,7 +115,7 @@ func _control_blocks_point(node: Node, point: Vector2) -> bool:
         var c := node as Control
         if not c.visible:
             return false
-        if (c.name == "PauseModal" or c.name == "GameOverModal") and c.get_global_rect().has_point(point):
+        if (c.name == "PauseModal" or c.name == "GameOverModal" or c.name == "LevelCompleteModal") and c.get_global_rect().has_point(point):
             return true
         if c is Button and c.get_global_rect().has_point(point):
             return true
