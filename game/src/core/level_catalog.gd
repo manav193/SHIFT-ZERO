@@ -7,18 +7,36 @@
 extends RefCounted
 
 const LEVEL_01 := "level_01"
+const LEVEL_02 := "level_02"
 
 const LEVELS := [
     {
         "id": LEVEL_01,
         "number": 1,
         "name": "SECTOR 01 · ZERO CALIBRATION",
+        "tagline": "GRAVITY SHIFT CALIBRATION",
         "scene": "res://src/gameplay/levels/level_01.tscn",
         "data": "res://data/levels/level_01.json",
         "par_time_s": 42.0,
         "total_coins": 30,
         "base_coins": 50,
         "base_xp": 100,
+        "requires": "",
+        "modifiers": ["low_gravity", "slow_motion"],
+    },
+    {
+        "id": LEVEL_02,
+        "number": 2,
+        "name": "SECTOR 02 · HYPERDRIFT",
+        "tagline": "HIGH-SPEED SHIFT GAUNTLET",
+        "scene": "res://src/gameplay/levels/level_02.tscn",
+        "data": "res://data/levels/level_02.json",
+        "par_time_s": 38.0,
+        "total_coins": 30,
+        "base_coins": 75,
+        "base_xp": 140,
+        "requires": LEVEL_01,
+        "modifiers": ["speed_burst", "low_gravity", "slow_motion"],
     },
 ]
 
@@ -32,6 +50,63 @@ static func by_id(level_id: String) -> Dictionary:
         if str(entry.get("id", "")) == level_id:
             return entry.duplicate(true)
     return {}
+
+
+static func is_unlocked(progression: Dictionary, level_id: String) -> bool:
+    var info := by_id(level_id)
+    if info.is_empty():
+        return false
+    var req := str(info.get("requires", ""))
+    if req == "":
+        return true
+    var req_rec := get_level_record(progression, req)
+    return bool(req_rec.get("completed", false))
+
+
+static func next_level_id(level_id: String) -> String:
+    for i in LEVELS.size():
+        if str(LEVELS[i].get("id", "")) == level_id:
+            if i + 1 < LEVELS.size():
+                return str(LEVELS[i + 1].get("id", ""))
+            return ""
+    return ""
+
+
+static func total_stars(progression: Dictionary) -> int:
+    var total := 0
+    for entry in LEVELS:
+        var rec := get_level_record(progression, str(entry.get("id", "")))
+        total += clampi(int(rec.get("best_stars", 0)), 0, 3)
+    return total
+
+
+static func max_stars() -> int:
+    return LEVELS.size() * 3
+
+
+static func recommended_level(progression: Dictionary) -> Dictionary:
+    var last_unlocked: Dictionary = LEVELS[0].duplicate(true)
+    for entry in LEVELS:
+        var id := str(entry.get("id", ""))
+        if not is_unlocked(progression, id):
+            break
+        last_unlocked = entry.duplicate(true)
+        var rec := get_level_record(progression, id)
+        if not bool(rec.get("completed", false)):
+            return last_unlocked
+    return last_unlocked
+
+
+static func modifier_label(modifier_id: String) -> String:
+    match modifier_id:
+        "low_gravity":
+            return "LOW G"
+        "slow_motion":
+            return "SLOW-MO"
+        "speed_burst":
+            return "SPEED+"
+        _:
+            return modifier_id.to_upper()
 
 
 static func evaluate_stars(coins_collected: int, total_coins: int, elapsed_s: float, par_time_s: float) -> int:

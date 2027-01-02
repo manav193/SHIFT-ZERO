@@ -12,6 +12,7 @@ const LevelCatalog := preload("res://src/core/level_catalog.gd")
 const PremiumUI := preload("res://src/presentation/ui/premium_ui.gd")
 
 const _LEVEL_01_PATH := "res://src/gameplay/levels/level_01.tscn"
+const _LEVEL_SELECT_PATH := "res://src/presentation/scenes/level_select.tscn"
 const _GAME_WORLD_PATH := "res://src/gameplay/game_world/game_world.tscn"
 const _SETTINGS_PATH := "res://src/presentation/scenes/settings.tscn"
 const _SHOP_PATH := "res://src/presentation/scenes/shop.tscn"
@@ -260,19 +261,41 @@ func _start_cluster() -> VBoxContainer:
     box.name = "StartCluster"
     box.add_theme_constant_override("separation", 12)
     box.alignment = BoxContainer.ALIGNMENT_CENTER
-    var rec := LevelCatalog.get_level_record(_progression, LevelCatalog.LEVEL_01)
+    var target_level := LevelCatalog.recommended_level(_progression)
+    var target_id := str(target_level.get("id", LevelCatalog.LEVEL_01))
+    var target_num := int(target_level.get("number", 1))
+    var target_scene := str(target_level.get("scene", _LEVEL_01_PATH))
+    var rec := LevelCatalog.get_level_record(_progression, target_id)
     var stars := int(rec.get("best_stars", 0))
-    var sub := "SECTOR 01 · %d/3 ★" % stars if bool(rec.get("completed", false)) else "SECTOR 01 · GRAVITY SHIFT"
-    var level_btn := PremiumUI.button("PLAY LEVEL 1", sub, PremiumUI.GOLD, _on_level_01_pressed)
-    level_btn.custom_minimum_size = Vector2(0, 120)
-    level_btn.add_theme_font_size_override("font_size", 40)
+    var tagline := str(target_level.get("tagline", "GRAVITY SHIFT")).to_upper()
+    var sub := "SECTOR %02d · %d/3 ★" % [target_num, stars] if bool(rec.get("completed", false)) else "SECTOR %02d · %s" % [target_num, tagline]
+    var level_btn := PremiumUI.button("PLAY SECTOR %02d" % target_num, sub, PremiumUI.GOLD, func() -> void: _on_level_pressed(target_scene, target_id))
+    level_btn.name = "PlaySectorBtn"
+    level_btn.custom_minimum_size = Vector2(0, 118)
+    level_btn.add_theme_font_size_override("font_size", 38)
     _wire_button(level_btn)
     box.add_child(level_btn)
+
+    var mode_row := HBoxContainer.new()
+    mode_row.name = "ModeRow"
+    mode_row.add_theme_constant_override("separation", 12)
+    mode_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var earned_stars := LevelCatalog.total_stars(_progression)
+    var max_stars := LevelCatalog.max_stars()
+    var sectors_btn := PremiumUI.button("SECTORS", "%d/%d ★" % [earned_stars, max_stars], PremiumUI.VIOLET, _on_level_select_pressed)
+    sectors_btn.name = "SectorsBtn"
+    sectors_btn.custom_minimum_size = Vector2(0, 76)
+    sectors_btn.add_theme_font_size_override("font_size", 24)
+    _wire_button(sectors_btn)
+    mode_row.add_child(sectors_btn)
+
     var endless_btn := PremiumUI.button("ENDLESS RUN", "", PremiumUI.CYAN, _on_play_pressed)
-    endless_btn.custom_minimum_size = Vector2(0, 74)
-    endless_btn.add_theme_font_size_override("font_size", 26)
+    endless_btn.name = "EndlessBtn"
+    endless_btn.custom_minimum_size = Vector2(0, 76)
+    endless_btn.add_theme_font_size_override("font_size", 24)
     _wire_button(endless_btn)
-    box.add_child(endless_btn)
+    mode_row.add_child(endless_btn)
+    box.add_child(mode_row)
     box.add_child(_control_hint())
     return box
 
@@ -448,6 +471,14 @@ func _push(path: String, label: String) -> void:
     var result: Result = SceneRouter.push(path)
     if not result.ok:
         push_error("MainMenu", "%s failed: %s" % [label, result.error])
+
+
+func _on_level_pressed(scene_path: String, label: String) -> void:
+    _push(scene_path, label)
+
+
+func _on_level_select_pressed() -> void:
+    _push(_LEVEL_SELECT_PATH, "level_select")
 
 
 func _on_level_01_pressed() -> void:

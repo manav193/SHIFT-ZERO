@@ -41,7 +41,8 @@ func _process(delta: float) -> void:
     if beam is ColorRect and not _triggered:
         (beam as ColorRect).modulate.a = 0.65 + sin(_phase) * 0.25
     if _active:
-        _remaining_s -= delta
+        var real_delta := delta / maxf(0.01, Engine.time_scale)
+        _remaining_s -= real_delta
         if _remaining_s <= 0.0:
             _expire()
 
