@@ -851,32 +851,62 @@ func _show_level_complete_modal(info: Dictionary, stars: int, elapsed_s: float, 
     panel.anchor_top = 0.5
     panel.anchor_right = 0.5
     panel.anchor_bottom = 0.5
-    _layout_modal(panel, Vector2(740, 860))
+    var view := get_viewport_rect().size
+    var modal_w := minf(740.0, maxf(320.0, view.x - 48.0))
+    var modal_h := minf(920.0, maxf(420.0, view.y - 48.0))
+    _layout_modal(panel, Vector2(modal_w, modal_h))
     PremiumUI.style_panel(panel, PremiumUI.GREEN)
     _level_complete_modal.add_child(panel)
 
     var v := VBoxContainer.new()
     v.alignment = BoxContainer.ALIGNMENT_CENTER
-    v.add_theme_constant_override("separation", 20)
+    v.add_theme_constant_override("separation", 14)
     panel.add_child(v)
 
-    v.add_child(PremiumUI.label("SECTOR CLEAR", 60, PremiumUI.GREEN))
-    v.add_child(PremiumUI.label(str(info.get("name", "SECTOR 01")).to_upper(), 24, Color(0.75, 0.88, 1.0, 1.0)))
+    v.add_child(PremiumUI.label("SECTOR CLEAR", 52, PremiumUI.GREEN))
+    v.add_child(PremiumUI.label(str(info.get("name", "SECTOR 01")).to_upper(), 22, Color(0.75, 0.88, 1.0, 1.0)))
     var star_text := ""
     for i in 3:
         star_text += "★ " if i < stars else "☆ "
-    v.add_child(PremiumUI.label(star_text.strip_edges(), 56, PremiumUI.GOLD))
-    v.add_child(PremiumUI.label("TIME  %.1fs" % elapsed_s, 32, Color.WHITE))
-    v.add_child(PremiumUI.label("COINS  +%d" % coins_earned, 32, PremiumUI.GOLD))
-    v.add_child(PremiumUI.label("XP  +%d" % xp_earned, 32, PremiumUI.CYAN))
+    v.add_child(PremiumUI.label(star_text.strip_edges(), 48, PremiumUI.GOLD))
+    v.add_child(PremiumUI.label("TIME  %.1fs  ·  COINS  +%d  ·  XP  +%d" % [elapsed_s, coins_earned, xp_earned], 24, Color.WHITE))
+
+    var next_id := LevelCatalog.next_level_id(str(info.get("id", "")))
+    if next_id != "":
+        var next_info := LevelCatalog.by_id(next_id)
+        var next_scene := str(next_info.get("scene", ""))
+        var next_btn := PremiumUI.button(
+            "NEXT SECTOR",
+            str(next_info.get("name", "NEXT SECTOR")).to_upper(),
+            PremiumUI.GOLD,
+            func() -> void: _on_next_sector_pressed(next_scene)
+        )
+        next_btn.name = "NextSectorBtn"
+        next_btn.custom_minimum_size = Vector2(0, 88)
+        _wire_button(next_btn)
+        v.add_child(next_btn)
 
     var replay_btn := PremiumUI.button("PLAY AGAIN", "", PremiumUI.GREEN, _on_restart_pressed)
+    replay_btn.custom_minimum_size = Vector2(0, 74)
+    _wire_button(replay_btn)
     var endless_btn := PremiumUI.button("ENDLESS RUN", "", PremiumUI.CYAN, _on_endless_pressed)
+    endless_btn.custom_minimum_size = Vector2(0, 74)
+    _wire_button(endless_btn)
     var home_btn := PremiumUI.button("HOME", "", PremiumUI.PINK, _on_home_pressed)
+    home_btn.custom_minimum_size = Vector2(0, 74)
+    _wire_button(home_btn)
     v.add_child(replay_btn)
     v.add_child(endless_btn)
     v.add_child(home_btn)
     _animate_modal(panel)
+
+
+func _on_next_sector_pressed(scene_path: String) -> void:
+    get_tree().paused = false
+    Engine.time_scale = 1.0
+    var result: Result = SceneRouter.push(scene_path)
+    if not result.ok:
+        push_error("HUD", "next sector failed: %s" % result.error)
 
 
 func _on_endless_pressed() -> void:

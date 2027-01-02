@@ -29,3 +29,36 @@ func test_apply_level_completion_keeps_best_stars_and_fastest_time():
     assert_eq(int(rec.best_score), 2500)
     assert_eq(int(rec.clears), 2)
     assert_eq(int(prog.total_coins), 150)
+
+
+func test_unlock_progression_gates_sector_02_on_sector_01():
+    var prog := {}
+    assert_true(LevelCatalog.is_unlocked(prog, LevelCatalog.LEVEL_01))
+    assert_false(LevelCatalog.is_unlocked(prog, LevelCatalog.LEVEL_02))
+    assert_false(LevelCatalog.is_unlocked(prog, "nonexistent"))
+
+    prog = LevelCatalog.apply_level_completion(prog, LevelCatalog.LEVEL_01, 2, 34.0, 2000, 75)
+    assert_true(LevelCatalog.is_unlocked(prog, LevelCatalog.LEVEL_02))
+
+
+func test_next_level_id_and_star_totals():
+    assert_eq(LevelCatalog.next_level_id(LevelCatalog.LEVEL_01), LevelCatalog.LEVEL_02)
+    assert_eq(LevelCatalog.next_level_id(LevelCatalog.LEVEL_02), "")
+    assert_eq(LevelCatalog.max_stars(), 6)
+
+    var prog := {}
+    assert_eq(LevelCatalog.total_stars(prog), 0)
+    prog = LevelCatalog.apply_level_completion(prog, LevelCatalog.LEVEL_01, 2, 35.0, 1800, 75)
+    prog = LevelCatalog.apply_level_completion(prog, LevelCatalog.LEVEL_02, 3, 31.0, 2900, 125)
+    assert_eq(LevelCatalog.total_stars(prog), 5)
+
+
+func test_recommended_level_advances_after_clear():
+    var prog := {}
+    assert_eq(str(LevelCatalog.recommended_level(prog).get("id", "")), LevelCatalog.LEVEL_01)
+
+    prog = LevelCatalog.apply_level_completion(prog, LevelCatalog.LEVEL_01, 1, 41.0, 1500, 50)
+    assert_eq(str(LevelCatalog.recommended_level(prog).get("id", "")), LevelCatalog.LEVEL_02)
+
+    prog = LevelCatalog.apply_level_completion(prog, LevelCatalog.LEVEL_02, 3, 33.0, 3100, 125)
+    assert_eq(str(LevelCatalog.recommended_level(prog).get("id", "")), LevelCatalog.LEVEL_02)
