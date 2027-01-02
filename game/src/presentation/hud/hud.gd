@@ -83,6 +83,8 @@ var _coin_reward_mult: int = 1
 var _xp_reward_mult: int = 1
 var _go_home_btn: Button
 var _go_rewards_btn: Button
+var _pause_home_btn: Button
+var _pause_started_ms: int = 0
 var _level_progress_bar: ProgressBar
 var _level_hint_label: Label
 var _level_complete_modal: Control
@@ -105,11 +107,14 @@ func _ready() -> void:
     _pause_resume_btn.pressed.connect(_on_resume_pressed)
     _pause_restart_btn.pressed.connect(_on_restart_pressed)
     _go_restart_btn.pressed.connect(_on_restart_pressed)
+    _build_pause_actions()
     _build_result_actions()
     _wire_button(_pause_btn)
     _wire_button(_pause_resume_btn)
     _wire_button(_pause_restart_btn)
     _wire_button(_go_restart_btn)
+    EventBus.subscribe(Events.INPUT_PAUSE, _on_input_pause)
+    EventBus.subscribe(Events.APP_PAUSED, _on_app_paused)
     EventBus.subscribe(Events.RUN_FINISHED, _on_run_finished)
     EventBus.subscribe(Events.RUN_STARTED, _on_run_started)
     EventBus.subscribe(Events.PLAYER_GRAVITY_FLIPPED, _on_gravity_flipped)
@@ -145,6 +150,8 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+    EventBus.unsubscribe(Events.INPUT_PAUSE, _on_input_pause)
+    EventBus.unsubscribe(Events.APP_PAUSED, _on_app_paused)
     EventBus.unsubscribe(Events.RUN_FINISHED, _on_run_finished)
     EventBus.unsubscribe(Events.RUN_STARTED, _on_run_started)
     EventBus.unsubscribe(Events.PLAYER_GRAVITY_FLIPPED, _on_gravity_flipped)
@@ -193,9 +200,20 @@ func _process(delta: float) -> void:
         _modifier_time.text = "%.1fs" % rem
 
 
+func _can_pause() -> bool:
+    if _pause_modal.visible or _go_modal.visible:
+        return false
+    if _level_complete_modal != null and _level_complete_modal.visible:
+        return false
+    if _director != null and _director.has_method("is_running") and not _director.is_running():
+        return false
+    return true
+
+
 func _on_pause_pressed() -> void:
-    if _go_modal.visible:
+    if not _can_pause():
         return
+    _pause_started_ms = Time.get_ticks_msec()
     get_tree().paused = true
     _pause_modal.visible = true
     _animate_modal(_pause_panel)
@@ -203,9 +221,25 @@ func _on_pause_pressed() -> void:
 
 
 func _on_resume_pressed() -> void:
+    if not _pause_modal.visible:
+        return
+    if _pause_started_ms > 0 and _active_shift_expires_ms > 0:
+        _active_shift_expires_ms += maxi(0, Time.get_ticks_msec() - _pause_started_ms)
+    _pause_started_ms = 0
     _pause_modal.visible = false
     get_tree().paused = false
     EventBus.emit(Events.RUN_RESUMED, {})
+
+
+func _on_input_pause(_payload: Dictionary) -> void:
+    if _pause_modal.visible:
+        _on_resume_pressed()
+    else:
+        _on_pause_pressed()
+
+
+func _on_app_paused(_payload: Dictionary) -> void:
+    _on_pause_pressed()
 
 
 func _on_restart_pressed() -> void:
@@ -588,6 +622,21 @@ func _make_flash() -> void:
     add_child(_flash)
 
 
+func _build_pause_actions() -> void:
+    var parent := _pause_restart_btn.get_parent()
+    if parent == null:
+        return
+    _pause_home_btn = Button.new()
+    _pause_home_btn.name = "HomeBtn"
+    _pause_home_btn.custom_minimum_size = Vector2(0, 104)
+    _pause_home_btn.text = "HOME"
+    _pause_home_btn.add_theme_font_size_override("font_size", 38)
+    _pause_home_btn.pressed.connect(_on_home_pressed)
+    parent.add_child(_pause_home_btn)
+    PremiumUI.style_button(_pause_home_btn, Color(0.0, 0.82, 1.0, 1.0))
+    _wire_button(_pause_home_btn)
+
+
 func _build_result_actions() -> void:
     var parent := _go_restart_btn.get_parent()
     if parent == null:
@@ -650,7 +699,7 @@ func _apply_responsive_layout() -> void:
         _distance_label.offset_bottom = 110
         _coins_label.offset_top = 36
         _coins_label.offset_bottom = 88
-    _layout_modal(_pause_panel, Vector2(620, 540) * ui_scale)
+    _layout_modal(_pause_panel, Vector2(620, 680) * ui_scale)
     _layout_modal(_go_panel, Vector2(760, 1080) * ui_scale)
 
 

@@ -17,10 +17,14 @@ var _holding: bool = false
 
 
 func _ready() -> void:
+    process_mode = Node.PROCESS_MODE_ALWAYS
     print("Input", "input system ready")
 
 
 func _input(event: InputEvent) -> void:
+    if _is_tree_paused():
+        _holding = false
+        return
     if _is_direct_press(event):
         _emit_hold_begin(event)
         _emit_tap(event)
@@ -29,11 +33,26 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("game_pause") and not event.is_echo():
+        _holding = false
+        EventBus.emit(Events.INPUT_PAUSE, {
+            "t_ms": Time.get_ticks_msec(),
+            "device": _device_kind(event),
+        })
+        get_viewport().set_input_as_handled()
+        return
+    if _is_tree_paused():
+        _holding = false
+        return
     if event.is_action_pressed("game_tap"):
         _emit_hold_begin(event)
         _emit_tap(event)
     elif event.is_action_released("game_tap"):
         _emit_hold_end(event)
+
+
+func _is_tree_paused() -> bool:
+    return get_tree() != null and get_tree().paused
 
 
 func _is_direct_press(event: InputEvent) -> bool:
